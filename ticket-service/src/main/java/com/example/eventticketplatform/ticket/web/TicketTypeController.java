@@ -1,0 +1,34 @@
+package com.example.eventticketplatform.ticket.web;
+
+import com.example.eventticketplatform.ticket.domain.TicketType;
+import com.example.eventticketplatform.ticket.service.TicketService;
+import com.example.eventticketplatform.ticket.web.dto.TicketTypeDto;
+import jakarta.validation.Valid;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
+import java.util.UUID;
+
+@RestController
+@RequestMapping("/api/v1/ticket-types")
+public class TicketTypeController {
+    public TicketTypeController(TicketService ticketService, TicketMapper ticketMapper) {
+        this.ticketService = ticketService;
+        this.ticketMapper = ticketMapper;
+    }
+    private final TicketService ticketService;
+    private final TicketMapper ticketMapper;
+
+    @PostMapping
+    public ResponseEntity<TicketTypeDto> create(@Valid @RequestBody TicketTypeDto dto) {
+        TicketType created = ticketService.createTicketType(ticketMapper.fromDto(dto));
+        return new ResponseEntity<>(ticketMapper.toDto(created), HttpStatus.CREATED);
+    }
+
+    @GetMapping
+    public ResponseEntity<List<TicketTypeDto>> listByEvent(@RequestParam UUID eventId) {
+        return ResponseEntity.ok(ticketService.listTicketTypesForEvent(eventId).stream().map(ticketMapper::toDto).toList());
+    }
+}

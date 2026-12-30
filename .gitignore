@@ -1,0 +1,8 @@
+target/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+legacy-monolith/target/
+legacy-monolith/frontend/node_modules/
+legacy-monolith/frontend/dist/
