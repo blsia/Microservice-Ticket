@@ -17,6 +17,16 @@ import reactor.core.publisher.Mono;
 @EnableWebFluxSecurity
 public class SecurityConfig {
 
+    /**
+     * Authorization rules at the edge. Every route below is also enforced in
+     * the downstream service (defence in depth), but the gateway rejects bad
+     * roles before the request ever reaches a service.
+     *
+     * - GET  /api/v1/published-events/**  public
+     * - POST /api/v1/ticket-validations/** STAFF only (QR scanning burns tickets)
+     * - POST /api/v1/ticket-types/**       ORGANIZER only (ownership checked in ticket-service)
+     * - POST /api/v1/events/**             ORGANIZER only
+     */
     @Bean
     public SecurityWebFilterChain springSecurityFilterChain(ServerHttpSecurity http) {
         return http
@@ -24,6 +34,9 @@ public class SecurityConfig {
                 .authorizeExchange(ex -> ex
                         .pathMatchers("/actuator/**", "/eureka/**").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/v1/published-events/**").permitAll()
+                        .pathMatchers("/api/v1/ticket-validations/**").hasRole("STAFF")
+                        .pathMatchers(HttpMethod.POST, "/api/v1/ticket-types/**").hasRole("ORGANIZER")
+                        .pathMatchers(HttpMethod.POST, "/api/v1/events/**").hasRole("ORGANIZER")
                         .anyExchange().authenticated())
                 .oauth2ResourceServer(oauth2 -> oauth2
                         .jwt(jwt -> jwt.jwtAuthenticationConverter(reactiveJwtConverter())))

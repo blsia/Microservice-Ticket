@@ -150,7 +150,7 @@ func (a *API) createEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	var req model.CreateEventRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		a.handleError(w, r, apperr.BadRequest("%s", err.Error()))
+		a.handleError(w, r, a.badJSONError(r, err))
 		return
 	}
 	if err := req.Validate(); err != nil {
@@ -216,7 +216,7 @@ func (a *API) updateEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	var req model.UpdateEventRequest
 	if err := decodeJSON(w, r, &req); err != nil {
-		a.handleError(w, r, apperr.BadRequest("%s", err.Error()))
+		a.handleError(w, r, a.badJSONError(r, err))
 		return
 	}
 	// Request validation runs first, then the
@@ -266,6 +266,10 @@ func (a *API) listPublishedEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	query := r.URL.Query().Get("q")
+	if err := service.ValidateSearchQuery(query); err != nil {
+		a.handleError(w, r, err)
+		return
+	}
 	var page model.Page[model.Event]
 	if strings.TrimSpace(query) == "" {
 		page, err = a.svc.ListPublished(r.Context(), pageQuery)

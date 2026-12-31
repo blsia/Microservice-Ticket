@@ -9,10 +9,12 @@ import (
 	"net/http"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/MicahParks/keyfunc/v3"
 	"github.com/golang-jwt/jwt/v5"
+	"golang.org/x/sync/singleflight"
 )
 
 type Claims struct {
@@ -35,31 +37,126 @@ func ClaimsFromContext(ctx context.Context) *Claims {
 
 // Verifier validates Keycloak-issued JWTs (RS256) against the issuer's OIDC
 // discovery document + JWKS, mirroring Spring's oauth2ResourceServer().jwt().
-// Initialization is lazy so the service can start before Keycloak is ready.
+//
+// Initialization is lazy and non-blocking for the request path: network
+// fetches happen at most once at a time (singleflight), never while holding a
+// mutex, and failures are cached for a short backoff so an unavailable
+// Keycloak cannot pile up goroutines or hammer it on every request.
 type Verifier struct {
 	issuer string
 	client *http.Client
 	log    *slog.Logger
 
-	mu sync.Mutex
-	kf keyfunc.Keyfunc
+	// initTimeout bounds a single discovery + JWKS fetch attempt.
+	initTimeout time.Duration
+	// failureBackoff is how long a failed attempt is remembered before the
+	// next request is allowed to retry.
+	failureBackoff time.Duration
+	// waitTimeout bounds how long a request waits for another request's
+	// in-flight initialization.
+	waitTimeout time.Duration
+
+	sf singleflight.Group
+
+	mu          sync.RWMutex
+	kf          keyfunc.Keyfunc
+	lastErr     error
+	lastFailure time.Time
+
+	initCalls atomic.Int64 // observability/tests: number of network fetch attempts
 }
 
 func NewVerifier(issuer string, log *slog.Logger) *Verifier {
 	return &Verifier{
-		issuer: strings.TrimRight(issuer, "/"),
-		client: &http.Client{Timeout: 5 * time.Second},
-		log:    log,
+		issuer:         strings.TrimRight(issuer, "/"),
+		client:         &http.Client{Timeout: 5 * time.Second},
+		log:            log,
+		initTimeout:    4 * time.Second,
+		failureBackoff: 2 * time.Second,
+		waitTimeout:    2 * time.Second,
 	}
 }
 
-func (v *Verifier) init(ctx context.Context) (keyfunc.Keyfunc, error) {
-	v.mu.Lock()
-	defer v.mu.Unlock()
-	if v.kf != nil {
-		return v.kf, nil
+// Keyfunc returns the current verifier keyfunc, initializing it if needed.
+// Concurrent callers share one in-flight attempt; a caller never waits longer
+// than waitTimeout and never blocks on a mutex during network I/O.
+func (v *Verifier) keyfunc(ctx context.Context) (keyfunc.Keyfunc, error) {
+	v.mu.RLock()
+	kf := v.kf
+	v.mu.RUnlock()
+	if kf != nil {
+		return kf, nil
 	}
 
+	v.mu.RLock()
+	lastErr, lastFailure := v.lastErr, v.lastFailure
+	v.mu.RUnlock()
+	if lastErr != nil && time.Since(lastFailure) < v.failureBackoff {
+		return nil, lastErr
+	}
+
+	ch := v.sf.DoChan("init", func() (any, error) {
+		attemptCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), v.initTimeout)
+		defer cancel()
+		return v.init(attemptCtx)
+	})
+
+	// DoChan hands every waiter the same result; wait with a bounded timeout so
+	// a slow Keycloak latches the request off instead of stacking goroutines.
+	timer := time.NewTimer(v.waitTimeout)
+	defer timer.Stop()
+	select {
+	case res := <-ch:
+		if res.Err != nil {
+			return nil, res.Err
+		}
+		return res.Val.(keyfunc.Keyfunc), nil
+	case <-timer.C:
+		// Remember the timeout so requests arriving right after fail fast
+		// instead of each waiting another full waitTimeout for the same
+		// hanging provider.
+		timeoutErr := errors.New("jwt verifier initialization timed out")
+		v.mu.Lock()
+		v.lastErr = timeoutErr
+		v.lastFailure = time.Now()
+		v.mu.Unlock()
+		return nil, timeoutErr
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// init performs the actual network fetch. singleflight guarantees only one
+// goroutine runs it at a time; it does not hold mu while doing network I/O.
+func (v *Verifier) init(ctx context.Context) (keyfunc.Keyfunc, error) {
+	v.mu.RLock()
+	if v.kf != nil {
+		kf := v.kf
+		v.mu.RUnlock()
+		return kf, nil
+	}
+	v.mu.RUnlock()
+
+	v.initCalls.Add(1)
+
+	kf, err := v.fetchKeyfunc(ctx)
+	if err != nil {
+		v.mu.Lock()
+		v.lastErr = err
+		v.lastFailure = time.Now()
+		v.mu.Unlock()
+		v.log.Warn("jwt verifier initialization failed; backing off", "error", err, "backoff", v.failureBackoff)
+		return nil, err
+	}
+
+	v.mu.Lock()
+	v.kf = kf
+	v.lastErr = nil
+	v.mu.Unlock()
+	return kf, nil
+}
+
+func (v *Verifier) fetchKeyfunc(ctx context.Context) (keyfunc.Keyfunc, error) {
 	discoveryURL := v.issuer + "/.well-known/openid-configuration"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, discoveryURL, nil)
 	if err != nil {
@@ -83,18 +180,18 @@ func (v *Verifier) init(ctx context.Context) (keyfunc.Keyfunc, error) {
 		return nil, errors.New("OIDC discovery document has no jwks_uri")
 	}
 
-	// keyfunc keeps the JWKS cached and refreshes it automatically (e.g. on key rotation).
+	// keyfunc keeps the JWKS cached and refreshes it automatically in the
+	// background (e.g. on key rotation), never on the request's critical path.
 	kf, err := keyfunc.NewDefaultCtx(context.Background(), []string{discovery.JwksURI})
 	if err != nil {
 		return nil, fmt.Errorf("load JWKS %s: %w", discovery.JwksURI, err)
 	}
-	v.kf = kf
 	v.log.Info("jwt verifier initialised", "issuer", v.issuer, "jwks_uri", discovery.JwksURI)
 	return kf, nil
 }
 
 func (v *Verifier) Verify(ctx context.Context, rawToken string) (*Claims, error) {
-	kf, err := v.init(ctx)
+	kf, err := v.keyfunc(ctx)
 	if err != nil {
 		return nil, err
 	}

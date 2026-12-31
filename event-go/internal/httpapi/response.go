@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"log/slog"
 	"net/http"
 	"time"
@@ -39,16 +40,25 @@ func writeError(w http.ResponseWriter, r *http.Request, status int, message stri
 	})
 }
 
-// handleError maps domain errors (*apperr.Error) to their HTTP status and logs
-// everything else as an internal error.
+const internalErrorMessage = "Internal server error"
+
+// handleError maps domain errors (*apperr.Error) to their HTTP status. Any
+// 5xx is logged in full on the server and answered with a fixed generic body
+// so driver errors, constraint names, connection strings or wrapped details
+// never reach the client.
 func (a *API) handleError(w http.ResponseWriter, r *http.Request, err error) {
 	var appErr *apperr.Error
 	if errors.As(err, &appErr) {
+		if appErr.Status >= http.StatusInternalServerError {
+			a.log.Error("internal error", "method", r.Method, "path", r.URL.Path, "status", appErr.Status, "error", err)
+			writeError(w, r, appErr.Status, internalErrorMessage)
+			return
+		}
 		writeError(w, r, appErr.Status, appErr.Message)
 		return
 	}
 	a.log.Error("unhandled error", "method", r.Method, "path", r.URL.Path, "error", err)
-	writeError(w, r, http.StatusInternalServerError, "Internal server error")
+	writeError(w, r, http.StatusInternalServerError, internalErrorMessage)
 }
 
 // handleReadError handles single-resource GET failures, which do
@@ -62,6 +72,8 @@ func (a *API) handleReadError(w http.ResponseWriter, r *http.Request, err error)
 	a.handleError(w, r, err)
 }
 
+// decodeJSON decodes the request body. The returned error is for server-side
+// logging only; handlers must answer with badJSONError(), never with err.Error().
 func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 	r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
 	dec := json.NewDecoder(r.Body)
@@ -70,9 +82,22 @@ func decodeJSON(w http.ResponseWriter, r *http.Request, dst any) error {
 		if errors.As(err, &maxErr) {
 			return fmt.Errorf("request body too large")
 		}
-		return fmt.Errorf("malformed JSON request: %v", err)
+		return fmt.Errorf("malformed JSON request: %w", err)
+	}
+	// Reject trailing data after the first JSON value.
+	if err := dec.Decode(&struct{}{}); err != io.EOF {
+		return fmt.Errorf("malformed JSON request: unexpected trailing data")
 	}
 	return nil
+}
+
+// badJSONError logs the decoder detail and returns the fixed client-facing
+// validation error. Go's decoder messages include struct/field type names
+// (e.g. "Go struct field CreateEventRequest.start of type model.LocalDateTime")
+// which must not be exposed.
+func (a *API) badJSONError(r *http.Request, err error) error {
+	a.log.Warn("rejected request body", "method", r.Method, "path", r.URL.Path, "error", err)
+	return apperr.BadRequest("Malformed JSON request")
 }
 
 type statusRecorder struct {

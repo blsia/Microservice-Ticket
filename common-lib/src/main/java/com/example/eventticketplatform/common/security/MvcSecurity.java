@@ -8,6 +8,11 @@ import org.springframework.security.config.http.SessionCreationPolicy;
 /**
  * Common stateless resource-server setup for the MVC services. Each service adds
  * only its extra authorization rules (and filters) before the default authenticated rule.
+ *
+ * Access denied (403) and unauthenticated (401) responses are left to Spring
+ * Security's default entry points; services return JSON bodies for business
+ * errors via GlobalExceptionHandler, and service-level ownership checks throw
+ * ForbiddenException for the same 403 contract.
  */
 public final class MvcSecurity {
     private MvcSecurity() {}

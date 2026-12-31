@@ -33,6 +33,22 @@ eventticketplatform-microservice/
 ```
 
 ## Dependency Graph (runtime)
+```mermaid
+flowchart LR
+    Client["Client"] --> GW["api-gateway (:8080)"]
+    GW -->|"/api/v1/users/**"| US["user-service (:8081)"]
+    GW -->|"/api/v1/events/**, /api/v1/published-events/**"| EG["event-go (:8082 / host :8084)"]
+    GW -->|"/api/v1/tickets/**, /api/v1/ticket-types/**, /api/v1/ticket-validations/**"| TS["ticket-service (:8083)"]
+
+    TS -->|"GET /internal/events/{id} (Feign + JWT)"| EG
+    EG -->|"GET /api/v1/users/{id} (HTTP + gobreaker + JWT)"| US
+
+    US -.->|"Register & Resolve"| EUR["discovery-server / Eureka (:8761)"]
+    EG -.->|"Register & Resolve"| EUR
+    TS -.->|"Register & Resolve"| EUR
+    GW -.->|"LoadBalancer lb://"| EUR
+```
+
 - Client -> `api-gateway` -> `user-service` / `event-service` / `ticket-service`
 - `event-go` (Eureka app `event-service`) --> `user-service` (`GET /api/v1/users/{id}`) [validate organizer; fallback]
 - `ticket-service` --OpenFeign--> `event-service` (`GET /internal/events/{id}`) [validate event PUBLISHED before purchase; fallback fail-closed]
@@ -64,7 +80,7 @@ eventticketplatform-microservice/
 ## Endpoint penting (ringkas)
 - user-service: `GET /api/v1/users/me`, `GET /api/v1/users/{id}`
 - event-service: CRUD `/api/v1/events`, public `/api/v1/published-events`, internal `/internal/events/{id}`
-- ticket-service: `GET/POST /api/v1/tickets`, `POST /api/v1/tickets/purchase`, `GET /api/v1/tickets/{id}/qr-codes`,
+- ticket-service: `GET /api/v1/tickets`, `GET /api/v1/tickets/{ticketId}`, `POST /api/v1/tickets/purchase`, `GET /api/v1/tickets/{ticketId}/qr-codes`,
   `POST /api/v1/ticket-types`, `GET /api/v1/ticket-types?eventId=...`, `POST /api/v1/ticket-validations`
 
 ## Build & Run (local)
