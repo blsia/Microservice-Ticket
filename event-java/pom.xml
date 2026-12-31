@@ -8,8 +8,8 @@
     <artifactId>eventticketplatform-microservice</artifactId>
     <version>0.0.1-SNAPSHOT</version>
   </parent>
-  <artifactId>event-service</artifactId>
-  <name>event-service</name>
+  <artifactId>event-java</artifactId>
+  <name>event-java</name>
   <dependencies>
     <dependency><groupId>com.example.eventticketplatform</groupId><artifactId>common-lib</artifactId></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-web</artifactId></dependency>

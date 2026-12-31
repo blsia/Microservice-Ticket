@@ -16,6 +16,10 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
   flyway:
     enabled: true
+    # event-go may have created the same idempotent schema without Flyway's
+    # history table; baseline at 0 so V1 still runs (CREATE ... IF NOT EXISTS).
+    baseline-on-migrate: true
+    baseline-version: 0
   security:
     oauth2:
       resourceserver:
