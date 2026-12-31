@@ -138,7 +138,8 @@ services:
       context: .
       dockerfile: event-go/Dockerfile
     ports:
-      - "8084:8082"
+      # Bind to localhost only so external callers must go through api-gateway.
+      - "127.0.0.1:8084:8082"
     depends_on:
       event-db:
         condition: service_healthy

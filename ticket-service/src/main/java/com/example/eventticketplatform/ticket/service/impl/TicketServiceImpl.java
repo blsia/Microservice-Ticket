@@ -1,6 +1,7 @@
 package com.example.eventticketplatform.ticket.service.impl;
 
 import com.example.eventticketplatform.common.exception.BadRequestException;
+import com.example.eventticketplatform.common.exception.ForbiddenException;
 import com.example.eventticketplatform.common.exception.NotFoundException;
 import com.example.eventticketplatform.ticket.client.EventClient;
 import com.example.eventticketplatform.ticket.client.dto.EventDto;
@@ -68,8 +69,11 @@ public class TicketServiceImpl {
     }
 
     @Transactional
-    public TicketType createTicketType(TicketType ticketType) {
-        requireEvent(ticketType.getEventId());
+    public TicketType createTicketType(TicketType ticketType, UUID organizerId) {
+        EventDto event = requireEvent(ticketType.getEventId());
+        if (!event.organizerId().equals(organizerId)) {
+            throw new ForbiddenException("Event bukan milik organizer ini");
+        }
         return ticketTypeRepository.save(ticketType);
     }
 

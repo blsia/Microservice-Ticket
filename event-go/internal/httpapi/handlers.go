@@ -40,17 +40,30 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /api/v1/published-events", a.listPublishedEvents)
 	mux.HandleFunc("GET /api/v1/published-events/{eventId}", a.getPublishedEvent)
 
-	// Organizer endpoints (JWT required)
-	mux.HandleFunc("POST /api/v1/events", a.requireAuth(a.createEvent))
+	// Organizer endpoints (JWT required; mutations require ORGANIZER role)
+	mux.HandleFunc("POST /api/v1/events", a.requireRole("ORGANIZER")(a.createEvent))
 	mux.HandleFunc("GET /api/v1/events", a.requireAuth(a.listMyEvents))
 	mux.HandleFunc("GET /api/v1/events/{eventId}", a.requireAuth(a.getMyEvent))
-	mux.HandleFunc("PUT /api/v1/events/{eventId}", a.requireAuth(a.updateEvent))
-	mux.HandleFunc("DELETE /api/v1/events/{eventId}", a.requireAuth(a.deleteEvent))
+	mux.HandleFunc("PUT /api/v1/events/{eventId}", a.requireRole("ORGANIZER")(a.updateEvent))
+	mux.HandleFunc("DELETE /api/v1/events/{eventId}", a.requireRole("ORGANIZER")(a.deleteEvent))
 
 	// Internal service-to-service endpoint (JWT required, not routed by the gateway)
 	mux.HandleFunc("GET /internal/events/{eventId}", a.requireAuth(a.getInternalEvent))
 
 	return a.withRequestLogging(mux)
+}
+
+func (a *API) requireRole(roles ...string) func(http.HandlerFunc) http.HandlerFunc {
+	return func(next http.HandlerFunc) http.HandlerFunc {
+		return a.requireAuth(func(w http.ResponseWriter, r *http.Request) {
+			claims := auth.ClaimsFromContext(r.Context())
+			if !claims.HasRole(roles...) {
+				writeError(w, r, http.StatusForbidden, "Forbidden")
+				return
+			}
+			next(w, r)
+		})
+	}
 }
 
 func (a *API) requireAuth(next http.HandlerFunc) http.HandlerFunc {

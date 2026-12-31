@@ -32,7 +32,8 @@ public class SecurityConfig {
         return http
                 .csrf(ServerHttpSecurity.CsrfSpec::disable)
                 .authorizeExchange(ex -> ex
-                        .pathMatchers("/actuator/**", "/eureka/**").permitAll()
+                        .pathMatchers("/actuator/health", "/actuator/info").permitAll()
+                        .pathMatchers("/actuator/**", "/eureka/**").authenticated()
                         .pathMatchers(HttpMethod.GET, "/api/v1/published-events/**").permitAll()
                         .pathMatchers("/api/v1/ticket-validations/**").hasRole("STAFF")
                         .pathMatchers(HttpMethod.POST, "/api/v1/ticket-types/**").hasRole("ORGANIZER")

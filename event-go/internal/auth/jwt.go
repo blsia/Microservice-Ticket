@@ -21,7 +21,24 @@ type Claims struct {
 	Subject           string
 	Email             string
 	PreferredUsername string
+	Roles             []string
 	RawToken          string
+}
+
+// HasRole reports whether the token carries at least one of the given roles
+// (case-insensitive, matching Spring Security's ROLE_ extraction).
+func (c *Claims) HasRole(roles ...string) bool {
+	if c == nil {
+		return false
+	}
+	for _, want := range roles {
+		for _, have := range c.Roles {
+			if strings.EqualFold(have, want) {
+				return true
+			}
+		}
+	}
+	return false
 }
 
 type contextKey struct{}
@@ -218,6 +235,38 @@ func (v *Verifier) Verify(ctx context.Context, rawToken string) (*Claims, error)
 		Subject:           sub,
 		Email:             email,
 		PreferredUsername: preferredUsername,
+		Roles:             extractRoles(mc),
 		RawToken:          rawToken,
 	}, nil
+}
+
+func extractRoles(mc jwt.MapClaims) []string {
+	seen := make(map[string]struct{})
+	var roles []string
+	add := func(list any) {
+		items, ok := list.([]any)
+		if !ok {
+			return
+		}
+		for _, item := range items {
+			if s, ok := item.(string); ok && s != "" {
+				upper := strings.ToUpper(s)
+				if _, exists := seen[upper]; !exists {
+					seen[upper] = struct{}{}
+					roles = append(roles, upper)
+				}
+			}
+		}
+	}
+	if ra, ok := mc["realm_access"].(map[string]any); ok {
+		add(ra["roles"])
+	}
+	if res, ok := mc["resource_access"].(map[string]any); ok {
+		for _, client := range res {
+			if cm, ok := client.(map[string]any); ok {
+				add(cm["roles"])
+			}
+		}
+	}
+	return roles
 }
