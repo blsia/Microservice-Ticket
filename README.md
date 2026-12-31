@@ -11,7 +11,7 @@ Refactor dari monolith (`legacy-monolith/`) menjadi arsitektur microservices (Ma
 - `ticket-service` (Ticket, TicketType, QR, Validation) — port **8083**, DB `ticket_db`
 
 ## Default keputusan (sesuai konfirmasi "default")
-- Auth: **Keycloak JWT** (issuer existing). Gateway & service mem-validasi JWT; `user-service` melakukan provisioning user dari claim JWT.
+- Auth: **JWT HS256** (`JWT_SECRET` bersama) yang diterbitkan `user-service` (`POST /api/v1/auth/register`, `GET /api/v1/auth/verify-email`, `POST /api/v1/auth/login`) dengan verifikasi email via **RabbitMQ**.
 - Build: **Maven multi-module**
 - Sync comms: **OpenFeign + Resilience4j** (circuit breaker + fallback)
 - Discovery: **Eureka**
@@ -28,6 +28,7 @@ eventticketplatform-microservice/
   user-service/
   event-go/               # Event service — Go (lihat event-go/README.md)
   ticket-service/
+  frontend/               # React + Vite SPA
   docker-compose.yml
   legacy-monolith/        # salinan source monolith asli (referensi)
 ```
@@ -89,7 +90,7 @@ mvn clean package -DskipTests
 docker compose up --build
 ```
 
-Akses: Gateway http://localhost:8080, Eureka http://localhost:8761, Keycloak http://localhost:9090, Adminer http://localhost:8888.
+Akses: Frontend http://localhost:5173 (`cd frontend && npm run dev`), Gateway http://localhost:8080, Eureka http://localhost:8761, RabbitMQ http://localhost:15672, Adminer http://localhost:8889.
 Event service (event-go) langsung: http://localhost:8084.
 
 ## CI/CD (GitHub Actions)

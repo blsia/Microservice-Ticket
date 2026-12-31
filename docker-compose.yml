@@ -1,6 +1,6 @@
 x-service-env: &service-env
   EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
-  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak:8080/realms/event-ticket-platform
+  JWT_SECRET: ${JWT_SECRET:-dev-super-secret-jwt-key-minimum-32-bytes-long}
   SPRING_DATA_REDIS_HOST: redis
   SPRING_DATA_REDIS_PORT: "6379"
 
@@ -71,21 +71,19 @@ services:
     image: adminer:latest
     restart: always
     ports:
-      - "8888:8080"
+      - "8889:8080"
 
-  # --- Identity Provider (existing Keycloak, kept for default auth flow) ---
-  keycloak:
-    image: quay.io/keycloak/keycloak:latest
+  # --- Message Broker ---
+  rabbitmq:
+    image: rabbitmq:3-management-alpine
     ports:
-      - "9090:8080"
-    environment:
-      KEYCLOAK_ADMIN: admin
-      KEYCLOAK_ADMIN_PASSWORD: admin
-    volumes:
-      - keycloak-data:/opt/keycloak/data
-    command:
-      - start-dev
-      - --db=dev-file
+      - "5672:5672"
+      - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
 
   # --- Infra ---
   discovery-server:
@@ -105,7 +103,6 @@ services:
       - "8080:8080"
     depends_on:
       - discovery-server
-      - keycloak
       - redis
     environment:
       <<: *service-env
@@ -122,12 +119,14 @@ services:
         condition: service_healthy
       discovery-server:
         condition: service_started
-      keycloak:
-        condition: service_started
+      rabbitmq:
+        condition: service_healthy
       redis:
         condition: service_healthy
     environment:
       <<: *service-env
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
       SPRING_DATASOURCE_URL: jdbc:postgresql://user-db:5432/user_db
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
@@ -145,12 +144,14 @@ services:
         condition: service_healthy
       discovery-server:
         condition: service_started
-      keycloak:
-        condition: service_started
+      rabbitmq:
+        condition: service_healthy
       redis:
         condition: service_healthy
     environment:
       <<: *service-env
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
       SERVER_PORT: "8082"
       SPRING_DATASOURCE_URL: jdbc:postgresql://event-db:5432/event_db
       SPRING_DATASOURCE_USERNAME: postgres
@@ -173,12 +174,14 @@ services:
         condition: service_healthy
       discovery-server:
         condition: service_started
-      keycloak:
-        condition: service_started
+      rabbitmq:
+        condition: service_healthy
       redis:
         condition: service_healthy
     environment:
       <<: *service-env
+      SPRING_RABBITMQ_HOST: rabbitmq
+      SPRING_RABBITMQ_PORT: "5672"
       SPRING_DATASOURCE_URL: jdbc:postgresql://ticket-db:5432/ticket_db
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
@@ -187,5 +190,4 @@ volumes:
   user-db-data:
   event-db-data:
   ticket-db-data:
-  keycloak-data:
   redis-data:

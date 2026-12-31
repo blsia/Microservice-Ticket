@@ -61,6 +61,7 @@ func ClaimsFromContext(ctx context.Context) *Claims {
 // Keycloak cannot pile up goroutines or hammer it on every request.
 type Verifier struct {
 	issuer string
+	secret []byte
 	client *http.Client
 	log    *slog.Logger
 
@@ -92,6 +93,12 @@ func NewVerifier(issuer string, log *slog.Logger) *Verifier {
 		failureBackoff: 2 * time.Second,
 		waitTimeout:    2 * time.Second,
 	}
+}
+
+// SetSecret configures HS256 shared-secret verification (used when Keycloak
+// is replaced by user-service's self-issued JWTs).
+func (v *Verifier) SetSecret(secret string) {
+	v.secret = []byte(secret)
 }
 
 // Keyfunc returns the current verifier keyfunc, initializing it if needed.
@@ -208,17 +215,29 @@ func (v *Verifier) fetchKeyfunc(ctx context.Context) (keyfunc.Keyfunc, error) {
 }
 
 func (v *Verifier) Verify(ctx context.Context, rawToken string) (*Claims, error) {
-	kf, err := v.keyfunc(ctx)
-	if err != nil {
-		return nil, err
-	}
 	mc := jwt.MapClaims{}
-	token, err := jwt.ParseWithClaims(rawToken, mc, kf.Keyfunc,
-		jwt.WithValidMethods([]string{"RS256"}),
-		jwt.WithIssuer(v.issuer),
-		jwt.WithExpirationRequired(),
-		jwt.WithLeeway(30*time.Second),
-	)
+	var token *jwt.Token
+	var err error
+	if len(v.secret) > 0 {
+		token, err = jwt.ParseWithClaims(rawToken, mc, func(t *jwt.Token) (any, error) {
+			return v.secret, nil
+		},
+			jwt.WithValidMethods([]string{"HS256"}),
+			jwt.WithExpirationRequired(),
+			jwt.WithLeeway(30*time.Second),
+		)
+	} else {
+		kf, kerr := v.keyfunc(ctx)
+		if kerr != nil {
+			return nil, kerr
+		}
+		token, err = jwt.ParseWithClaims(rawToken, mc, kf.Keyfunc,
+			jwt.WithValidMethods([]string{"RS256"}),
+			jwt.WithIssuer(v.issuer),
+			jwt.WithExpirationRequired(),
+			jwt.WithLeeway(30*time.Second),
+		)
+	}
 	if err != nil {
 		return nil, err
 	}

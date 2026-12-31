@@ -85,6 +85,9 @@ func main() {
 
 	// --- Wiring ---
 	verifier := auth.NewVerifier(cfg.JWTIssuer, log)
+	if cfg.JWTSecret != "" {
+		verifier.SetSecret(cfg.JWTSecret)
+	}
 	userClient := client.NewUserClient(cfg.UserServiceURL, eurekaClient, log)
 	repo := repository.NewEventRepository(pool)
 	svc := service.NewEventService(repo, eventCache, userClient, log)

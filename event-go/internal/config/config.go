@@ -23,6 +23,7 @@ type Config struct {
 	RedisDB        int
 	CacheTTL       time.Duration
 	JWTIssuer      string
+	JWTSecret      string
 	EurekaEnabled  bool
 	EurekaURL      string
 	UserServiceURL string
@@ -51,6 +52,7 @@ func Load() Config {
 		RedisDB:        redisDB,
 		CacheTTL:       time.Duration(cacheTTLSeconds) * time.Second, // 300s default cache TTL
 		JWTIssuer:      env("SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI", "http://localhost:9090/realms/event-ticket-platform"),
+		JWTSecret:      env("JWT_SECRET", ""),
 		EurekaEnabled:  eurekaEnabled,
 		EurekaURL:      env("EUREKA_CLIENT_SERVICEURL_DEFAULTZONE", "http://localhost:8761/eureka/"),
 		UserServiceURL: env("USER_SERVICE_URL", "http://localhost:8081"),
