@@ -24,7 +24,7 @@ func NewAPI(svc *service.EventService, verifier *auth.Verifier, log *slog.Logger
 	return &API{svc: svc, verifier: verifier, log: log}
 }
 
-// Router wires the same endpoints as event-java:
+// Router wires the event service endpoints:
 //
 //	public:    GET /api/v1/published-events, GET /api/v1/published-events/{eventId}
 //	auth:      POST/GET /api/v1/events, GET/PUT/DELETE /api/v1/events/{eventId}
@@ -36,7 +36,7 @@ func (a *API) Router() http.Handler {
 	mux.HandleFunc("GET /actuator/health", a.health)
 	mux.HandleFunc("GET /actuator/info", a.info)
 
-	// Public (no JWT), same as event-java SecurityConfig
+	// Public (no JWT)
 	mux.HandleFunc("GET /api/v1/published-events", a.listPublishedEvents)
 	mux.HandleFunc("GET /api/v1/published-events/{eventId}", a.getPublishedEvent)
 
@@ -219,7 +219,7 @@ func (a *API) updateEvent(w http.ResponseWriter, r *http.Request) {
 		a.handleError(w, r, apperr.BadRequest("%s", err.Error()))
 		return
 	}
-	// Same order as event-java: bean validation (@Valid) runs first, then the
+	// Request validation runs first, then the
 	// service checks id null/mismatch.
 	if err := req.Validate(); err != nil {
 		a.handleError(w, r, apperr.BadRequest("%s", err.Error()))

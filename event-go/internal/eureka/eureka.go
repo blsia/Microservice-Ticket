@@ -267,14 +267,11 @@ func (c *Client) heartbeat(ctx context.Context) error {
 }
 
 type resolvedInstance struct {
-	InstanceID string `json:"instanceId"`
-	HostName   string `json:"hostName"`
-	IPAddr     string `json:"ipAddr"`
-	Status     string `json:"status"`
-	Port       struct {
-		Value   int    `json:"$"`
-		Enabled string `json:"@enabled"`
-	} `json:"port"`
+	InstanceID string   `json:"instanceId"`
+	HostName   string   `json:"hostName"`
+	IPAddr     string   `json:"ipAddr"`
+	Status     string   `json:"status"`
+	Port       portInfo `json:"port"`
 }
 
 func pickInstance(body []byte) (string, error) {

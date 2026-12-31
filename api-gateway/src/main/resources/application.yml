@@ -2,13 +2,10 @@ server:
   port: 8080
 
 spring:
+  config:
+    import: classpath:application-common.yml
   application:
     name: api-gateway
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: ${SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI:http://localhost:9090/realms/event-ticket-platform}
   cloud:
     gateway:
       default-filters:
@@ -25,14 +22,7 @@ spring:
         - id: ticket-service
           uri: lb://ticket-service
           predicates:
-            - Path=/api/v1/tickets/**,/api/v1/ticket-validations/**
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
-  instance:
-    prefer-ip-address: true
+            - Path=/api/v1/tickets/**,/api/v1/ticket-types/**,/api/v1/ticket-validations/**
 
 management:
   endpoints:

@@ -2,6 +2,8 @@ server:
   port: 8083
 
 spring:
+  config:
+    import: classpath:application-common.yml
   application:
     name: ticket-service
   datasource:
@@ -16,22 +18,10 @@ spring:
         dialect: org.hibernate.dialect.PostgreSQLDialect
   flyway:
     enabled: true
-  security:
-    oauth2:
-      resourceserver:
-        jwt:
-          issuer-uri: ${SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI:http://localhost:9090/realms/event-ticket-platform}
   cloud:
     openfeign:
       circuitbreaker:
         enabled: true
-
-eureka:
-  client:
-    service-url:
-      defaultZone: ${EUREKA_CLIENT_SERVICEURL_DEFAULTZONE:http://localhost:8761/eureka/}
-  instance:
-    prefer-ip-address: true
 
 resilience4j:
   circuitbreaker:
@@ -41,9 +31,3 @@ resilience4j:
         minimumNumberOfCalls: 5
         failureRateThreshold: 50
         waitDurationInOpenState: 10s
-
-management:
-  endpoints:
-    web:
-      exposure:
-        include: health,info,metrics

@@ -11,7 +11,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-// Migrations are the same idempotent DDL as event-java's Flyway V1 migration,
+// Migrations are idempotent DDL applied at startup,
 // so both services can share event_db interchangeably.
 //
 //go:embed migrations/*.sql

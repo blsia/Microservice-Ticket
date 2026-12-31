@@ -45,7 +45,6 @@ jobs:
             discovery-server/target/*.jar
             api-gateway/target/*.jar
             user-service/target/*.jar
-            event-java/target/*.jar
             ticket-service/target/*.jar
           if-no-files-found: error
           retention-days: 1
@@ -106,7 +105,6 @@ jobs:
           - discovery-server
           - api-gateway
           - user-service
-          - event-java
           - ticket-service
           - event-go
     steps:

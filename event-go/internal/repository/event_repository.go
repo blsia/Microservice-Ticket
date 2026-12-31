@@ -26,7 +26,7 @@ func NewEventRepository(pool *pgxpool.Pool) *EventRepository {
 const eventColumns = `id, name, start_time, end_time, venue, sales_start, sales_end, status, organizer_id, created_at, updated_at`
 
 // sortColumns whitelists sortable API property names (same as the JPA entity
-// properties used by Spring Data's Pageable in event-java) and maps them to
+// properties used by the API Pageable contract) and maps them to
 // SQL columns. This also prevents SQL injection via the sort query param.
 var sortColumns = map[string]string{
 	"id":          "id",
@@ -77,6 +77,14 @@ func nullableTime(t *model.LocalDateTime) any {
 	return t.Time
 }
 
+func localDateTimePtr(t *time.Time) *model.LocalDateTime {
+	if t == nil {
+		return nil
+	}
+	ldt := model.LocalDateTime{Time: *t}
+	return &ldt
+}
+
 func scanEvent(row pgx.Row) (*model.Event, error) {
 	var (
 		e                    model.Event
@@ -95,18 +103,9 @@ func scanEvent(row pgx.Row) (*model.Event, error) {
 		return nil, err
 	}
 	e.Start = model.LocalDateTime{Time: start}
-	if end != nil {
-		t := model.LocalDateTime{Time: *end}
-		e.End = &t
-	}
-	if salesStart != nil {
-		t := model.LocalDateTime{Time: *salesStart}
-		e.SalesStart = &t
-	}
-	if salesEnd != nil {
-		t := model.LocalDateTime{Time: *salesEnd}
-		e.SalesEnd = &t
-	}
+	e.End = localDateTimePtr(end)
+	e.SalesStart = localDateTimePtr(salesStart)
+	e.SalesEnd = localDateTimePtr(salesEnd)
 	e.Status = model.EventStatus(status)
 	e.OrganizerID = organizerID
 	e.CreatedAt = model.LocalDateTime{Time: createdAt}

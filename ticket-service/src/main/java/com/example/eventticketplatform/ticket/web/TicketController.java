@@ -1,9 +1,10 @@
 package com.example.eventticketplatform.ticket.web;
 
 import com.example.eventticketplatform.common.exception.NotFoundException;
+import com.example.eventticketplatform.common.security.JwtSubjects;
 import com.example.eventticketplatform.ticket.domain.Ticket;
-import com.example.eventticketplatform.ticket.service.QrCodeService;
-import com.example.eventticketplatform.ticket.service.TicketService;
+import com.example.eventticketplatform.ticket.service.impl.QrCodeServiceImpl;
+import com.example.eventticketplatform.ticket.service.impl.TicketServiceImpl;
 import com.example.eventticketplatform.ticket.web.dto.PurchaseTicketRequest;
 import com.example.eventticketplatform.ticket.web.dto.TicketDetailsDto;
 import com.example.eventticketplatform.ticket.web.dto.TicketSummaryDto;
@@ -24,20 +25,20 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/tickets")
 public class TicketController {
-    public TicketController(TicketService ticketService, TicketMapper ticketMapper, QrCodeService qrCodeService) {
+    public TicketController(TicketServiceImpl ticketService, TicketMapper ticketMapper, QrCodeServiceImpl qrCodeService) {
         this.ticketService = ticketService;
         this.ticketMapper = ticketMapper;
         this.qrCodeService = qrCodeService;
     }
-    private final TicketService ticketService;
+    private final TicketServiceImpl ticketService;
     private final TicketMapper ticketMapper;
-    private final QrCodeService qrCodeService;
+    private final QrCodeServiceImpl qrCodeService;
 
     @GetMapping
     public ResponseEntity<Page<TicketSummaryDto>> listTickets(
             @AuthenticationPrincipal Jwt jwt,
             @PageableDefault(page = 0, size = 8) Pageable pageable) {
-        UUID userId = UUID.fromString(jwt.getSubject());
+        UUID userId = JwtSubjects.userId(jwt);
         return ResponseEntity.ok(ticketService.listTickets(userId, pageable).map(ticketMapper::toSummaryDto));
     }
 
@@ -45,14 +46,14 @@ public class TicketController {
     public ResponseEntity<TicketDetailsDto> purchase(
             @AuthenticationPrincipal Jwt jwt,
             @Valid @RequestBody PurchaseTicketRequest request) {
-        UUID userId = UUID.fromString(jwt.getSubject());
+        UUID userId = JwtSubjects.userId(jwt);
         Ticket ticket = ticketService.purchaseTicket(userId, request.getTicketTypeId());
         return new ResponseEntity<>(ticketMapper.toDto(ticket), HttpStatus.CREATED);
     }
 
     @GetMapping("/{ticketId}")
     public ResponseEntity<TicketDetailsDto> getTicket(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID ticketId) {
-        UUID userId = UUID.fromString(jwt.getSubject());
+        UUID userId = JwtSubjects.userId(jwt);
         Ticket ticket = ticketService.getTicketById(ticketId, userId);
         return ResponseEntity.ok(ticketMapper.toDto(ticket));
     }
@@ -60,7 +61,7 @@ public class TicketController {
     @GetMapping(path = "/{ticketId}/qr-codes", produces = MediaType.IMAGE_PNG_VALUE)
     public ResponseEntity<byte[]> getTicketQr(@AuthenticationPrincipal Jwt jwt, @PathVariable UUID ticketId) {
         // ensure ownership
-        UUID userId = UUID.fromString(jwt.getSubject());
+        UUID userId = JwtSubjects.userId(jwt);
         ticketService.getTicketById(ticketId, userId);
 
         byte[] qrImage = qrCodeService.getQrCodeImageByTicketId(ticketId)

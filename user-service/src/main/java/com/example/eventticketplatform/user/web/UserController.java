@@ -1,6 +1,7 @@
 package com.example.eventticketplatform.user.web;
 
 import com.example.eventticketplatform.common.exception.NotFoundException;
+import com.example.eventticketplatform.common.security.JwtSubjects;
 import com.example.eventticketplatform.user.repository.UserRepository;
 import com.example.eventticketplatform.user.web.dto.UserDto;
 import org.springframework.http.ResponseEntity;
@@ -21,7 +22,7 @@ public class UserController {
 
     @GetMapping("/me")
     public ResponseEntity<UserDto> me(@AuthenticationPrincipal Jwt jwt) {
-        UUID id = UUID.fromString(jwt.getSubject());
+        UUID id = JwtSubjects.userId(jwt);
         return userRepository.findById(id)
                 .map(u -> ResponseEntity.ok(new UserDto(u.getId(), u.getName(), u.getEmail())))
                 .orElseThrow(() -> new NotFoundException("User not found: " + id));

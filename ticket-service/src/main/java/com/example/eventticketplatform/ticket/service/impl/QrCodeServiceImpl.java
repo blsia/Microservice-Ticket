@@ -5,7 +5,6 @@ import com.example.eventticketplatform.ticket.domain.QrCode;
 import com.example.eventticketplatform.ticket.domain.QrCodeStatus;
 import com.example.eventticketplatform.ticket.domain.Ticket;
 import com.example.eventticketplatform.ticket.repository.QrCodeRepository;
-import com.example.eventticketplatform.ticket.service.QrCodeService;
 import com.google.zxing.BarcodeFormat;
 import com.google.zxing.WriterException;
 import com.google.zxing.client.j2se.MatrixToImageWriter;
@@ -22,22 +21,21 @@ import java.util.Optional;
 import java.util.UUID;
 
 @Service
-public class QrCodeServiceImpl implements QrCodeService {
-    public QrCodeServiceImpl(QrCodeRepository qrCodeRepository) {
-        this.qrCodeRepository = qrCodeRepository;
-    }
+public class QrCodeServiceImpl {
     private static final int QR_HEIGHT = 300;
     private static final int QR_WIDTH = 300;
     private final QrCodeRepository qrCodeRepository;
 
-    @Override
+    public QrCodeServiceImpl(QrCodeRepository qrCodeRepository) {
+        this.qrCodeRepository = qrCodeRepository;
+    }
+
     public Optional<byte[]> getQrCodeImageByTicketId(UUID ticketId) {
         return qrCodeRepository.findByTicketIdAndStatus(ticketId, QrCodeStatus.ACTIVE)
                 .map(QrCode::getValue)
                 .map(Base64.getDecoder()::decode);
     }
 
-    @Override
     public QrCode generateQrCode(Ticket ticket) {
         try {
             UUID uniqueId = UUID.randomUUID();

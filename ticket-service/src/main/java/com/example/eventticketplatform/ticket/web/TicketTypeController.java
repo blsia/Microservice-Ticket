@@ -1,7 +1,7 @@
 package com.example.eventticketplatform.ticket.web;
 
 import com.example.eventticketplatform.ticket.domain.TicketType;
-import com.example.eventticketplatform.ticket.service.TicketService;
+import com.example.eventticketplatform.ticket.service.impl.TicketServiceImpl;
 import com.example.eventticketplatform.ticket.web.dto.TicketTypeDto;
 import jakarta.validation.Valid;
 import org.springframework.http.HttpStatus;
@@ -14,11 +14,11 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/v1/ticket-types")
 public class TicketTypeController {
-    public TicketTypeController(TicketService ticketService, TicketMapper ticketMapper) {
+    public TicketTypeController(TicketServiceImpl ticketService, TicketMapper ticketMapper) {
         this.ticketService = ticketService;
         this.ticketMapper = ticketMapper;
     }
-    private final TicketService ticketService;
+    private final TicketServiceImpl ticketService;
     private final TicketMapper ticketMapper;
 
     @PostMapping

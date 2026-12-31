@@ -16,8 +16,8 @@ import (
 	"github.com/example/eventticketplatform/event-go/internal/repository"
 )
 
-// EventService holds the same business rules as event-java's EventServiceImpl
-// (including the Redis cache behaviour), but as methods on a plain struct.
+// EventService holds the event domain business rules
+// including the Redis cache behaviour, as methods on a plain struct.
 type EventService struct {
 	repo  *repository.EventRepository
 	cache *cache.Cache
@@ -62,20 +62,12 @@ func (s *EventService) ListForOrganizer(ctx context.Context, organizerID uuid.UU
 		return model.Page[model.Event]{}, err
 	}
 	key := fmt.Sprintf("events:organizer:%s:%s", organizerID, pageKey(q))
-	var cached model.Page[model.Event]
-	if s.cache.GetJSON(ctx, key, &cached) {
-		return cached, nil
-	}
-	events, total, err := s.repo.ListByOrganizer(ctx, organizerID, q)
-	if err != nil {
-		return model.Page[model.Event]{}, apperr.Internal("failed to list events: %v", err)
-	}
-	page := model.NewPage(events, q.Page, q.Size, total, len(q.Sort) > 0)
-	s.cache.SetJSON(ctx, key, page)
-	return page, nil
+	return s.cachedPage(ctx, key, q, func(ctx context.Context, q model.PageQuery) ([]model.Event, int64, error) {
+		return s.repo.ListByOrganizer(ctx, organizerID, q)
+	}, "failed to list events")
 }
 
-// GetForOrganizer is not cached, matching event-java (getForOrganizer uses the repository directly).
+// GetForOrganizer is not cached (uses the repository directly).
 func (s *EventService) GetForOrganizer(ctx context.Context, organizerID, id uuid.UUID) (*model.Event, error) {
 	event, err := s.repo.FindByIDAndOrganizer(ctx, id, organizerID)
 	if err != nil {
@@ -130,17 +122,7 @@ func (s *EventService) ListPublished(ctx context.Context, q model.PageQuery) (mo
 		return model.Page[model.Event]{}, err
 	}
 	key := "events:published:" + pageKey(q)
-	var cached model.Page[model.Event]
-	if s.cache.GetJSON(ctx, key, &cached) {
-		return cached, nil
-	}
-	events, total, err := s.repo.ListPublished(ctx, q)
-	if err != nil {
-		return model.Page[model.Event]{}, apperr.Internal("failed to list published events: %v", err)
-	}
-	page := model.NewPage(events, q.Page, q.Size, total, len(q.Sort) > 0)
-	s.cache.SetJSON(ctx, key, page)
-	return page, nil
+	return s.cachedPage(ctx, key, q, s.repo.ListPublished, "failed to list published events")
 }
 
 func (s *EventService) SearchPublished(ctx context.Context, query string, q model.PageQuery) (model.Page[model.Event], error) {
@@ -149,44 +131,49 @@ func (s *EventService) SearchPublished(ctx context.Context, query string, q mode
 		return model.Page[model.Event]{}, err
 	}
 	key := fmt.Sprintf("events:search:%s:%s", strings.ToLower(strings.TrimSpace(query)), pageKey(q))
+	return s.cachedPage(ctx, key, q, func(ctx context.Context, q model.PageQuery) ([]model.Event, int64, error) {
+		return s.repo.SearchPublished(ctx, query, q)
+	}, "failed to search published events")
+}
+
+func (s *EventService) GetPublished(ctx context.Context, id uuid.UUID) (*model.Event, error) {
+	key := "event:pub:" + id.String()
+	return s.cachedEvent(ctx, key, id, func(ctx context.Context) (*model.Event, error) {
+		return s.repo.FindPublishedByID(ctx, id)
+	})
+}
+
+// GetByID backs the internal endpoint used by ticket-service; cached like getById in Java.
+func (s *EventService) GetByID(ctx context.Context, id uuid.UUID) (*model.Event, error) {
+	key := "event:any:" + id.String()
+	return s.cachedEvent(ctx, key, id, func(ctx context.Context) (*model.Event, error) {
+		return s.repo.FindByID(ctx, id)
+	})
+}
+
+func (s *EventService) cachedPage(ctx context.Context, key string, q model.PageQuery,
+	fetch func(context.Context, model.PageQuery) ([]model.Event, int64, error),
+	errMsg string) (model.Page[model.Event], error) {
 	var cached model.Page[model.Event]
 	if s.cache.GetJSON(ctx, key, &cached) {
 		return cached, nil
 	}
-	events, total, err := s.repo.SearchPublished(ctx, query, q)
+	events, total, err := fetch(ctx, q)
 	if err != nil {
-		return model.Page[model.Event]{}, apperr.Internal("failed to search published events: %v", err)
+		return model.Page[model.Event]{}, apperr.Internal("%s: %v", errMsg, err)
 	}
 	page := model.NewPage(events, q.Page, q.Size, total, len(q.Sort) > 0)
 	s.cache.SetJSON(ctx, key, page)
 	return page, nil
 }
 
-func (s *EventService) GetPublished(ctx context.Context, id uuid.UUID) (*model.Event, error) {
-	key := "event:pub:" + id.String()
+func (s *EventService) cachedEvent(ctx context.Context, key string, id uuid.UUID,
+	fetch func(context.Context) (*model.Event, error)) (*model.Event, error) {
 	var cached model.Event
 	if s.cache.GetJSON(ctx, key, &cached) {
 		return &cached, nil
 	}
-	event, err := s.repo.FindPublishedByID(ctx, id)
-	if err != nil {
-		return nil, apperr.Internal("failed to load event: %v", err)
-	}
-	if event == nil {
-		return nil, apperr.NotFound("Event not found: %s", id)
-	}
-	s.cache.SetJSON(ctx, key, event)
-	return event, nil
-}
-
-// GetByID backs the internal endpoint used by ticket-service; cached like getById in Java.
-func (s *EventService) GetByID(ctx context.Context, id uuid.UUID) (*model.Event, error) {
-	key := "event:any:" + id.String()
-	var cached model.Event
-	if s.cache.GetJSON(ctx, key, &cached) {
-		return &cached, nil
-	}
-	event, err := s.repo.FindByID(ctx, id)
+	event, err := fetch(ctx)
 	if err != nil {
 		return nil, apperr.Internal("failed to load event: %v", err)
 	}

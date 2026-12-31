@@ -28,23 +28,16 @@ type Config struct {
 	UserServiceURL string
 }
 
+const defaultCacheTTLSeconds = 300
+
 func Load() Config {
 	port := env("SERVER_PORT", "8082")
-	instancePort, err := strconv.Atoi(port)
-	if err != nil {
-		instancePort = 8082
-	}
-	redisDB, err := strconv.Atoi(env("SPRING_DATA_REDIS_DATABASE", "0"))
-	if err != nil {
-		redisDB = 0
-	}
-	eurekaEnabled, err := strconv.ParseBool(env("EUREKA_ENABLED", "true"))
-	if err != nil {
-		eurekaEnabled = true
-	}
-	cacheTTLSeconds, err := strconv.Atoi(env("CACHE_TTL_SECONDS", "300"))
-	if err != nil || cacheTTLSeconds <= 0 {
-		cacheTTLSeconds = 300
+	instancePort := envInt("SERVER_PORT", 8082)
+	redisDB := envInt("SPRING_DATA_REDIS_DATABASE", 0)
+	eurekaEnabled := envBool("EUREKA_ENABLED", true)
+	cacheTTLSeconds := envInt("CACHE_TTL_SECONDS", defaultCacheTTLSeconds)
+	if cacheTTLSeconds <= 0 {
+		cacheTTLSeconds = defaultCacheTTLSeconds
 	}
 	return Config{
 		Port:           port,
@@ -56,7 +49,7 @@ func Load() Config {
 		RedisPort:      env("SPRING_DATA_REDIS_PORT", "6379"),
 		RedisPassword:  env("SPRING_DATA_REDIS_PASSWORD", ""),
 		RedisDB:        redisDB,
-		CacheTTL:       time.Duration(cacheTTLSeconds) * time.Second, // 300s, same as event-java spring.cache.redis.time-to-live
+		CacheTTL:       time.Duration(cacheTTLSeconds) * time.Second, // 300s default cache TTL
 		JWTIssuer:      env("SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI", "http://localhost:9090/realms/event-ticket-platform"),
 		EurekaEnabled:  eurekaEnabled,
 		EurekaURL:      env("EUREKA_CLIENT_SERVICEURL_DEFAULTZONE", "http://localhost:8761/eureka/"),
@@ -69,6 +62,22 @@ func env(key, fallback string) string {
 		return v
 	}
 	return fallback
+}
+
+func envInt(key string, fallback int) int {
+	v, err := strconv.Atoi(env(key, ""))
+	if err != nil {
+		return fallback
+	}
+	return v
+}
+
+func envBool(key string, fallback bool) bool {
+	v, err := strconv.ParseBool(env(key, ""))
+	if err != nil {
+		return fallback
+	}
+	return v
 }
 
 // buildDatabaseURL accepts a plain PostgreSQL URL (EVENT_DB_URL) or the Spring

@@ -51,7 +51,7 @@ func (a *API) handleError(w http.ResponseWriter, r *http.Request, err error) {
 	writeError(w, r, http.StatusInternalServerError, "Internal server error")
 }
 
-// handleReadError mirrors event-java's single-resource GET handlers, which do
+// handleReadError handles single-resource GET failures, which do
 // `.orElse(ResponseEntity.notFound().build())`: 404 with an empty body.
 func (a *API) handleReadError(w http.ResponseWriter, r *http.Request, err error) {
 	var appErr *apperr.Error
@@ -93,7 +93,7 @@ func (s *statusRecorder) Write(b []byte) (int, error) {
 }
 
 // withRequestLogging is a tiny structured-logging middleware (compare with
-// Spring Boot Actuator/Micrometer HTTP instrumentation in event-java).
+// HTTP instrumentation expects).
 func (a *API) withRequestLogging(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		start := time.Now()

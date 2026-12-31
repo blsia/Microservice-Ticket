@@ -2,49 +2,83 @@ package com.example.eventticketplatform.ticket.service.impl;
 
 import com.example.eventticketplatform.ticket.domain.*;
 import com.example.eventticketplatform.ticket.repository.QrCodeRepository;
-import com.example.eventticketplatform.ticket.repository.TicketRepository;
-import com.example.eventticketplatform.ticket.service.TicketValidationService;
+import com.example.eventticketplatform.ticket.repository.TicketValidationRepository;
 import com.example.eventticketplatform.ticket.web.dto.TicketValidationResponseDto;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
+import org.springframework.transaction.support.TransactionTemplate;
 
+import java.sql.SQLException;
 import java.util.UUID;
 
 @Service
-public class TicketValidationServiceImpl implements TicketValidationService {
-    public TicketValidationServiceImpl(QrCodeRepository qrCodeRepository, TicketRepository ticketRepository) {
-        this.qrCodeRepository = qrCodeRepository;
-        this.ticketRepository = ticketRepository;
-    }
+public class TicketValidationServiceImpl {
     private final QrCodeRepository qrCodeRepository;
-    private final TicketRepository ticketRepository;
+    private final TicketValidationRepository ticketValidationRepository;
+    private final TransactionTemplate transactionTemplate;
 
-    @Override
-    @Transactional
+    public TicketValidationServiceImpl(QrCodeRepository qrCodeRepository,
+                                       TicketValidationRepository ticketValidationRepository,
+                                       PlatformTransactionManager transactionManager) {
+        this.qrCodeRepository = qrCodeRepository;
+        this.ticketValidationRepository = ticketValidationRepository;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
     public TicketValidationResponseDto validate(UUID id, TicketValidationMethod method) {
-        Ticket ticket = resolveTicket(id);
-        TicketValidationStatus status = ticket != null ? TicketValidationStatus.VALID : TicketValidationStatus.INVALID;
+        return transactionTemplate.execute(status -> validateInTransaction(status, id, method));
+    }
+
+    private TicketValidationResponseDto validateInTransaction(TransactionStatus txStatus, UUID id,
+                                                              TicketValidationMethod method) {
+        QrCode qrCode = qrCodeRepository.findByIdForUpdate(id).orElse(null);
+        Ticket ticket = (qrCode != null && qrCode.getTicket() != null) ? qrCode.getTicket() : null;
+
+        TicketValidationStatus status = ticket == null
+                ? TicketValidationStatus.INVALID
+                : evaluateStatus(qrCode, ticket);
 
         if (ticket != null) {
             TicketValidation validation = new TicketValidation();
             validation.setStatus(status);
             validation.setMethod(method);
             validation.setTicket(ticket);
-            ticket.getValidations().add(validation);
-            ticketRepository.save(ticket);
+            try {
+                ticketValidationRepository.saveAndFlush(validation);
+            } catch (DataIntegrityViolationException e) {
+                if (!isUniqueViolation(e)) {
+                    throw e;
+                }
+                txStatus.setRollbackOnly();
+                return new TicketValidationResponseDto(ticket.getId(), TicketValidationStatus.INVALID);
+            }
         }
 
-        return TicketValidationResponseDto.builder()
-                .ticketId(ticket != null ? ticket.getId() : id)
-                .status(status)
-                .build();
+        return new TicketValidationResponseDto(ticket != null ? ticket.getId() : id, status);
     }
 
-    private Ticket resolveTicket(UUID id) {
-        QrCode qrCode = qrCodeRepository.findById(id).orElse(null);
-        if (qrCode != null && qrCode.getTicket() != null) {
-            return qrCode.getTicket();
+    private TicketValidationStatus evaluateStatus(QrCode qrCode, Ticket ticket) {
+        if (qrCode.getStatus() != QrCodeStatus.ACTIVE) {
+            return TicketValidationStatus.EXPIRED;
         }
-        return ticketRepository.findById(id).orElse(null);
+        if (ticket.getTicketStatus() != TicketStatus.PURCHASED) {
+            return TicketValidationStatus.INVALID;
+        }
+        if (ticketValidationRepository.existsByTicketIdAndStatus(
+                ticket.getId(), TicketValidationStatus.VALID)) {
+            return TicketValidationStatus.INVALID;
+        }
+        return TicketValidationStatus.VALID;
+    }
+
+    private boolean isUniqueViolation(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof SQLException sqlException && "23505".equals(sqlException.getSQLState())) {
+                return true;
+            }
+        }
+        return false;
     }
 }

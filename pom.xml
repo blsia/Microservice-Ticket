@@ -16,7 +16,6 @@
         <module>discovery-server</module>
         <module>api-gateway</module>
         <module>user-service</module>
-        <module>event-java</module>
         <module>ticket-service</module>
     </modules>
 

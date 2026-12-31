@@ -1,4 +1,3 @@
--- Same schema as event-java/src/main/resources/db/migration/V1__create_events.sql
 CREATE TABLE IF NOT EXISTS events (
     id UUID PRIMARY KEY,
     name VARCHAR(255) NOT NULL,

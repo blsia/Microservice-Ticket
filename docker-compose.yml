@@ -1,3 +1,9 @@
+x-service-env: &service-env
+  EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
+  SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak:8080/realms/event-ticket-platform
+  SPRING_DATA_REDIS_HOST: redis
+  SPRING_DATA_REDIS_PORT: "6379"
+
 services:
   # --- Databases (one per service) ---
   user-db:
@@ -102,10 +108,7 @@ services:
       - keycloak
       - redis
     environment:
-      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak:8080/realms/event-ticket-platform
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: "6379" 
+      <<: *service-env
 
   # --- Services ---
   user-service:
@@ -124,46 +127,16 @@ services:
       redis:
         condition: service_healthy
     environment:
+      <<: *service-env
       SPRING_DATASOURCE_URL: jdbc:postgresql://user-db:5432/user_db
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
-      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak:8080/realms/event-ticket-platform
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: "6379" 
 
-  # --- Event implementation #1: Java/Spring Boot (Eureka app name: event-service) ---
-  event-java:
-    build:
-      context: .
-      dockerfile: event-java/Dockerfile
-    profiles: ["java"]
-    ports:
-      - "8082:8082"
-    depends_on:
-      event-db:
-        condition: service_healthy
-      discovery-server:
-        condition: service_started
-      keycloak:
-        condition: service_started
-      redis:
-        condition: service_healthy
-    environment:
-      SPRING_DATASOURCE_URL: jdbc:postgresql://event-db:5432/event_db
-      SPRING_DATASOURCE_USERNAME: postgres
-      SPRING_DATASOURCE_PASSWORD: postgres
-      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak:8080/realms/event-ticket-platform
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: "6379"
-
-  # --- Event implementation #2: Go (same Eureka app name: event-service, drop-in replacement) ---
+  # --- Event service: Go (Eureka app name: event-service) ---
   event-go:
     build:
       context: .
       dockerfile: event-go/Dockerfile
-    profiles: ["go"]
     ports:
       - "8084:8082"
     depends_on:
@@ -176,14 +149,11 @@ services:
       redis:
         condition: service_healthy
     environment:
+      <<: *service-env
       SERVER_PORT: "8082"
       SPRING_DATASOURCE_URL: jdbc:postgresql://event-db:5432/event_db
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
-      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak:8080/realms/event-ticket-platform
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: "6379"
       USER_SERVICE_URL: http://user-service:8081
     healthcheck:
       test: ["CMD", "wget", "-qO-", "http://localhost:8082/actuator/health"]
@@ -207,13 +177,10 @@ services:
       redis:
         condition: service_healthy
     environment:
+      <<: *service-env
       SPRING_DATASOURCE_URL: jdbc:postgresql://ticket-db:5432/ticket_db
       SPRING_DATASOURCE_USERNAME: postgres
       SPRING_DATASOURCE_PASSWORD: postgres
-      EUREKA_CLIENT_SERVICEURL_DEFAULTZONE: http://discovery-server:8761/eureka/
-      SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI: http://keycloak:8080/realms/event-ticket-platform
-      SPRING_DATA_REDIS_HOST: redis
-      SPRING_DATA_REDIS_PORT: "6379" 
 
 volumes:
   user-db-data:

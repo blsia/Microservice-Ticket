@@ -53,7 +53,7 @@ func (c *Cache) SetJSON(ctx context.Context, key string, value any) {
 }
 
 // InvalidateAll removes every key owned by this service (SCAN + DEL, never KEYS).
-// event-java evicts specific cache names on mutations; event-go simply drops its
+// On mutations event-go simply drops its
 // whole prefix, which is correct for the same dataset size.
 func (c *Cache) InvalidateAll(ctx context.Context) {
 	ctx = context.WithoutCancel(ctx)
